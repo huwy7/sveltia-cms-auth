@@ -3,3 +3,7 @@ main = "src/index.js"
 compatibility_date = "2023-03-24"
 # Keep the variables set in the Cloudflare dashboard when a push deploys this worker
 keep_vars = true
+
+# The client ID is public (it is part of every login URL). The client secret stays in Cloudflare.
+[vars]
+GITHUB_CLIENT_ID = "Ov23liBIEjWRLhFU8Z8o"
