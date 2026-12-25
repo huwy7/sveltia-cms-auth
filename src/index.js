@@ -3,6 +3,11 @@
  */
 const supportedProviders = ['github', 'gitlab'];
 /**
+ * Only these pages may receive the token. Without this check, any website that opens this worker in
+ * a popup could read the token.
+ */
+const allowedOrigins = ['https://hey.hu-wy.ch'];
+/**
  * Escape the given string for safe use in a regular expression.
  * @param {string} str - Original string.
  * @returns {string} Escaped string.
@@ -29,7 +34,10 @@ const outputHTML = ({ provider = 'unknown', token, error, errorCode }) => {
       <!doctype html><html><body><script>
         (() => {
           window.addEventListener('message', ({ data, origin }) => {
-            if (data === 'authorizing:${provider}') {
+            if (
+              data === 'authorizing:${provider}' &&
+              ${JSON.stringify(allowedOrigins)}.includes(origin)
+            ) {
               window.opener?.postMessage(
                 'authorization:${provider}:${state}:${JSON.stringify(content)}',
                 origin
@@ -109,7 +117,8 @@ const handleAuth = async (request, env) => {
 
     const params = new URLSearchParams({
       client_id: GITHUB_CLIENT_ID,
-      scope: 'repo,user',
+      // The website repository is public, so access to private repositories is not needed
+      scope: 'public_repo,read:user,user:email',
       state: csrfToken,
     });
 
