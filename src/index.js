@@ -46,7 +46,7 @@ const outputHTML = ({ provider = 'unknown', token, error, errorCode }) => {
           });
           window.opener?.postMessage('authorizing:${provider}', '*');
         })();
-      </script></body></html>
+      </script>${error ? `<p>${error}</p>` : ''}</body></html>
     `,
     {
       headers: {
