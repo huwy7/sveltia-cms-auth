@@ -28,6 +28,11 @@ const escapeRegExp = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const outputHTML = ({ provider = 'unknown', token, error, errorCode }) => {
   const state = error ? 'error' : 'success';
   const content = error ? { provider, error, errorCode } : { provider, token };
+  // Never let a value break out of the script or the string it is placed in
+  const json = JSON.stringify(content).replace(/[<>&'\\\u2028\u2029]/g, (c) =>
+    c === '\\' ? '\\\\' : `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`,
+  );
+  const message = String(error ?? '').replace(/[<>&]/g, (c) => `&#${c.charCodeAt(0)};`);
 
   return new Response(
     `
@@ -39,18 +44,21 @@ const outputHTML = ({ provider = 'unknown', token, error, errorCode }) => {
               ${JSON.stringify(allowedOrigins)}.includes(origin)
             ) {
               window.opener?.postMessage(
-                'authorization:${provider}:${state}:${JSON.stringify(content)}',
+                'authorization:${provider}:${state}:${json}',
                 origin
               );
             }
           });
           window.opener?.postMessage('authorizing:${provider}', '*');
         })();
-      </script>${error ? `<p>${error}</p>` : ''}</body></html>
+      </script>${error ? `<p>${message}</p>` : ''}</body></html>
     `,
     {
       headers: {
         'Content-Type': 'text/html;charset=UTF-8',
+        'Cache-Control': 'no-store',
+        'Referrer-Policy': 'no-referrer',
+        'X-Content-Type-Options': 'nosniff',
         // Delete CSRF token
         'Set-Cookie': `csrf-token=deleted; HttpOnly; Max-Age=0; Path=/; SameSite=Lax; Secure`,
       },
@@ -85,6 +93,14 @@ const handleAuth = async (request, env) => {
     GITLAB_CLIENT_SECRET,
     GITLAB_HOSTNAME = 'gitlab.com',
   } = env;
+
+  if (!allowedOrigins.includes(`https://${domain}`)) {
+    return outputHTML({
+      provider,
+      error: 'Your domain is not allowed to use the authenticator.',
+      errorCode: 'UNSUPPORTED_DOMAIN',
+    });
+  }
 
   // Check if the domain is whitelisted
   if (
@@ -181,7 +197,7 @@ const handleCallback = async (request, env) => {
     });
   }
 
-  if (!code || !state) {
+  if (!code || !state || !/^[\w-]{1,200}$/.test(code)) {
     return outputHTML({
       provider,
       error: 'Failed to receive an authorization code. Please try again later.',
@@ -297,6 +313,19 @@ export default {
   async fetch(request, env) {
     const { method, url } = request;
     const { pathname } = new URL(url);
+
+    // Limit requests per visitor. A failing limiter must not lock the owner out.
+    if (env.LIMIT) {
+      const key = request.headers.get('CF-Connecting-IP') ?? 'unknown';
+      const { success } = await env.LIMIT.limit({ key }).catch(() => ({ success: true }));
+
+      if (!success) {
+        return new Response('Too many requests. Please wait a minute.', {
+          status: 429,
+          headers: { 'Retry-After': '60' },
+        });
+      }
+    }
 
     if (method === 'GET' && ['/auth', '/oauth/authorize'].includes(pathname)) {
       return handleAuth(request, env);

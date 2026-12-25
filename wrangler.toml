@@ -7,3 +7,12 @@ keep_vars = true
 # The client ID is public (it is part of every login URL). The client secret stays in Cloudflare.
 [vars]
 GITHUB_CLIENT_ID = "Ov23liBIEjWRLhFU8Z8o"
+
+# At most 20 requests per minute and visitor (one login takes two)
+[[ratelimits]]
+name = "LIMIT"
+namespace_id = "1001"
+
+  [ratelimits.simple]
+  limit = 20
+  period = 60
