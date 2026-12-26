@@ -1,0 +1,6 @@
+{
+  "name": "runlab-wecker",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test test/logik.test.mjs", "deploy": "wrangler deploy" }
+}

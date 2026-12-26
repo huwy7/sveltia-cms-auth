@@ -1,0 +1,25 @@
+# Wecker fuer RunLab: eigener Worker "runlab-wecker", unabhaengig vom Login-Dienst im Hauptordner.
+name = "runlab-wecker"
+main = "src/index.js"
+compatibility_date = "2026-10-01"
+keep_vars = true
+# Von aussen nicht erreichbar: keine Adresse, nur der Zeitplan
+workers_dev = false
+preview_urls = false
+
+[triggers]
+crons = ["*/10 * * * *"]
+
+# Kleiner Speicher: welche Trainings sind schon bekannt
+[[durable_objects.bindings]]
+name = "SPEICHER"
+class_name = "Wecker"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Wecker"]
+
+[observability]
+enabled = true
+
+# Geheimnisse, nur in Cloudflare eingetragen: GITHUB_SCHLUESSEL, GARMIN_SCHLUESSEL
