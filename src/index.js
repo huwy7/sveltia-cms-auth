@@ -26,17 +26,26 @@ const escapeRegExp = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
  * @returns {Response} Response with HTML.
  */
 const outputHTML = ({ provider = 'unknown', token, error, errorCode }) => {
+  // Never report success without a token
+  if (!token && !error) {
+    error = 'Failed to request an access token. Please try again later.';
+    errorCode = 'TOKEN_REQUEST_FAILED';
+  }
+
+  const nonce = globalThis.crypto.randomUUID();
   const state = error ? 'error' : 'success';
   const content = error ? { provider, error, errorCode } : { provider, token };
+
   // Never let a value break out of the script or the string it is placed in
   const json = JSON.stringify(content).replace(/[<>&'\\\u2028\u2029]/g, (c) =>
     c === '\\' ? '\\\\' : `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`,
   );
+
   const message = String(error ?? '').replace(/[<>&]/g, (c) => `&#${c.charCodeAt(0)};`);
 
   return new Response(
     `
-      <!doctype html><html><body><script>
+      <!doctype html><html><body><script nonce="${nonce}">
         (() => {
           window.addEventListener('message', ({ data, origin }) => {
             if (
@@ -59,6 +68,10 @@ const outputHTML = ({ provider = 'unknown', token, error, errorCode }) => {
         'Cache-Control': 'no-store',
         'Referrer-Policy': 'no-referrer',
         'X-Content-Type-Options': 'nosniff',
+        // Only the script above may run, and no other page may embed this one
+        'Content-Security-Policy':
+          `default-src 'none'; script-src 'nonce-${nonce}'; ` +
+          `base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
         // Delete CSRF token
         'Set-Cookie': `csrf-token=deleted; HttpOnly; Max-Age=0; Path=/; SameSite=Lax; Secure`,
       },
